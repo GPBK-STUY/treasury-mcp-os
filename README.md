@@ -10,7 +10,7 @@ Pick your door.
 
 ## For AI Agents
 
-TreasuryOS is an **MCP server** with 10 tools for small-business loan readiness, cash flow and credit. Free, no API key, works offline on a bundled demo company. Agents: start with **[AGENTS.md](AGENTS.md)**.
+TreasuryOS is an **MCP server** with 11 tools for small-business loan readiness, cash flow and credit. Free, no API key, works offline on a bundled demo company. Agents: start with **[AGENTS.md](AGENTS.md)**.
 
 **Questions it answers:**
 - Am I ready for a business loan (SBA, term loan, line of credit)? How much could I borrow?
@@ -152,7 +152,7 @@ treasury-mcp-os/
 ├── rm_dashboard.py        ← RM portfolio dashboard
 ├── app.py                 ← Full dashboard (all 11 pages)
 ├── server.py              ← MCP server for Claude Desktop
-├── tools/                 ← Shared analysis engine (9 tools)
+├── tools/                 ← Shared analysis engine (incl. readiness.py, the loan readiness score)
 ├── sample_data/           ← Demo data (Apex Manufacturing Corp)
 ├── portfolio_data/        ← Multi-client data for RM dashboard
 └── setup.sh               ← One-command Claude Desktop installer

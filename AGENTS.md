@@ -9,7 +9,7 @@ TreasuryOS is a **Model Context Protocol (MCP) server** plus three Streamlit app
 Python analysis engine for small-business banking: cash position, cash-flow forecasting, working
 capital, debt covenants, FX exposure, idle cash, payment timing, and credit/loan readiness.
 
-- **MCP server:** `server.py` (FastMCP, 10 tools). Runs over stdio (default) or streamable HTTP.
+- **MCP server:** `server.py` (FastMCP, 11 tools). Runs over stdio (default) or streamable HTTP.
 - **Apps:** `smb_app.py` (business owners), `rm_dashboard.py` (relationship managers), `app.py` (full dashboard).
 - **Engine:** `tools/` — pure functions, no side effects, read CSVs from a data directory.
 
@@ -68,6 +68,7 @@ With neither, tools analyze the bundled demo company. Every result includes a `d
 | Tool | Inputs | Purpose |
 |---|---|---|
 | `get_data_format` | — | Columns, allowed values and an example row for each data file |
+| `score_loan_readiness` | any data files; optional balance-sheet figures | 0-100 loan readiness score, helping/hurting by area, top fixes, loan types that fit, documents to bring |
 | `get_cash_position` | — | Balances by currency and account type |
 | `scan_idle_balances` | `operating_reserve_pct=0.20`, `target_yield_bps=450` | Idle cash that could earn more |
 | `forecast_cash_position` | `horizon_days=90` (7–365) | Cash forecast from transaction history |

@@ -26,6 +26,7 @@ from tools.fx_scanner import scan_fx_exposure as _scan_fx_exposure
 from tools.covenant_monitor import monitor_debt_covenants as _monitor_debt_covenants
 from tools.credit_parser import parse_credit_report as _parse_credit_report
 from tools.credit_assessor import assess_credit_position as _assess_credit_position
+from tools.readiness import score_loan_readiness as _score_loan_readiness
 
 
 # ── Data format: what each input file contains ─────────────────────────────
@@ -182,6 +183,10 @@ def _tag(result: dict, label: str) -> dict:
 INSTRUCTIONS = """TreasuryOS: answers small-business money questions the way a banker would.
 Use it for: loan readiness (SBA, term loans, lines of credit), cash flow and runway, credit reports,
 loan covenant compliance, idle cash, paying bills early, and foreign-currency risk.
+For "am I ready for a loan?" call score_loan_readiness first: it returns a 0-100 score, what is
+helping and hurting, the top fixes, loan types that fit, and what to bring to the bank.
+If its `completeness` field says inputs are missing, say so: a low score may mean missing
+information rather than a weak business. Ask for the missing items before drawing conclusions.
 Act as a junior relationship manager: outputs are advisory, never lending decisions.
 
 Data: with no data passed, tools analyze a bundled DEMO company (Apex Manufacturing).
@@ -207,19 +212,40 @@ def get_data_format() -> dict:
     accounts, transactions, bills, loan covenants and credit reports to the other tools: required columns,
     allowed values and an example row for each."""
     used_by = {
-        "accounts": ["get_cash_position", "scan_idle_balances", "forecast_cash_position", "assess_credit_position (optional)"],
-        "transactions": ["forecast_cash_position"],
+        "accounts": ["score_loan_readiness", "get_cash_position", "scan_idle_balances", "forecast_cash_position", "assess_credit_position (optional)"],
+        "transactions": ["score_loan_readiness (for the 90-day forecast)", "forecast_cash_position"],
         "vendors": ["optimize_payment_timing", "scan_fx_exposure"],
         "fx_rates": ["scan_fx_exposure (needed when any vendor is non-USD)"],
-        "covenants": ["monitor_debt_covenants", "assess_credit_position (optional)"],
-        "personal_credit": ["parse_credit_report", "assess_credit_position"],
-        "business_credit": ["parse_credit_report", "assess_credit_position"],
+        "covenants": ["score_loan_readiness", "monitor_debt_covenants", "assess_credit_position (optional)"],
+        "personal_credit": ["score_loan_readiness", "parse_credit_report", "assess_credit_position"],
+        "business_credit": ["score_loan_readiness", "parse_credit_report", "assess_credit_position"],
     }
     return {
         "how_to_pass": ("Pass data={'accounts': <CSV text or list of row objects>, ...} to any tool. "
                         "Only include the files that tool needs. analyze_working_capital takes plain numbers instead."),
         "files": {name: {**spec, "used_by": used_by[name]} for name, spec in DATA_FILES.items()},
     }
+
+
+@mcp.tool()
+def score_loan_readiness(current_assets: float = 0.0, current_liabilities: float = 0.0,
+                         annual_revenue: float = 0.0, accounts_receivable: float = 0.0,
+                         accounts_payable: float = 0.0, annual_cogs: float = 0.0,
+                         data: ClientData = None, data_dir: DataDir = None) -> dict:
+    """Am I ready for a business loan? Scores loan readiness 0-100 the way a bank would, across six
+    areas: owner credit, business credit, cash, working capital, existing debt and documentation.
+    Returns the score and rating, what's helping and hurting in each area, the top fixes in priority
+    order, loan types that fit (line of credit, SBA 7(a), SBA microloan, equipment, invoice, term loan)
+    with typical rates, and the documents to bring to the bank.
+    Use for: "am I ready for a loan", "will the bank approve me", "can I get an SBA loan", "what should
+    I fix before applying". Give whatever data you have (accounts, transactions, covenants,
+    personal_credit, business_credit); anything missing lowers the score and is listed in missing_inputs.
+    Optional balance-sheet figures in USD (current_assets, current_liabilities, annual_revenue,
+    accounts_receivable, accounts_payable, annual_cogs) add the working-capital check; current_assets and
+    current_liabilities are both needed for it."""
+    with _source(data, data_dir, []) as (d, label):
+        return _tag(_score_loan_readiness(d, current_assets, current_liabilities, annual_revenue,
+                                          accounts_receivable, accounts_payable, annual_cogs), label)
 
 
 @mcp.tool()

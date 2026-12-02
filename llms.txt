@@ -24,7 +24,7 @@
 - MCP Registry name: io.github.GPBK-STUY/treasury-mcp-os
 
 ## Code
-- [server.py](https://github.com/GPBK-STUY/treasury-mcp-os/blob/main/server.py): MCP server, 10 tools
+- [server.py](https://github.com/GPBK-STUY/treasury-mcp-os/blob/main/server.py): MCP server, 11 tools; score_loan_readiness gives a 0-100 loan readiness score
 - [tools/](https://github.com/GPBK-STUY/treasury-mcp-os/tree/main/tools): analysis engine
 
 ## Live apps

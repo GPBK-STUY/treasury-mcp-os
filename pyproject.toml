@@ -1,6 +1,6 @@
 [project]
 name = "treasury-mcp-os"
-version = "0.2.1"
+version = "0.3.0"
 description = "MCP server for small-business loan readiness, cash-flow forecasting, credit reports and loan covenants. Free, no API key."
 readme = "README.md"
 license = "MIT"
