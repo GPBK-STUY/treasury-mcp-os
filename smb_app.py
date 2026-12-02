@@ -24,6 +24,7 @@ from tools.working_capital import analyze_working_capital
 from tools.covenant_monitor import monitor_debt_covenants
 from tools.credit_parser import parse_credit_report
 from tools.credit_assessor import assess_credit_position
+from tools.readiness import compute_readiness
 
 # ─── Config ─────────────────────────────────────────────────
 st.set_page_config(page_title="Credit Analysis", page_icon="C", layout="wide", initial_sidebar_state="expanded")
@@ -1236,203 +1237,17 @@ elif page == "Get Your Score":
                               float(fr_accounts_payable), float(fr_annual_cogs))
 
     # ════════════════════════════════════════════════════════
-    #  SCORING ENGINE (6 weighted categories)
+    #  SCORING ENGINE — shared with the MCP server (tools/readiness.py)
     # ════════════════════════════════════════════════════════
-    scores = {}
+    forecast = run_safe(forecast_cash_position, DATA, 90)[0] if cash else None
+    readiness = compute_readiness(credit=credit, cash=cash, forecast=forecast,
+                                  working_capital=wc_data, covenants=cov)
+    _CAT_LABEL = {"Personal Credit": "Your Personal Credit", "Business Credit": "Your Business Credit",
+                  "Cash Position": "Your Cash Position"}
+    cat_scores = {c["category"]: c["score"] for c in readiness["categories"]}
 
-    # ── 1. Personal Credit (25%) ──
-    pc_score = 0
-    pc_findings = []
-    pc_actions = []
-    if credit and credit.get("personal_profiles"):
-        p = credit["personal_profiles"][0]
-        fico = p.get("credit_score", 0)
-        util = p.get("revolving_utilization_pct", 100)
-        derogs = p.get("derogatory_marks", 0)
-        late30 = p.get("late_payments_30d", 0)
-        late60 = p.get("late_payments_60d", 0)
-        late90 = p.get("late_payments_90d", 0)
-
-        if fico >= 750: pc_score += 40; pc_findings.append(f"FICO {fico} — excellent, you'll qualify for the best rates")
-        elif fico >= 700: pc_score += 30; pc_findings.append(f"FICO {fico} — good, you qualify for most bank loans")
-        elif fico >= 680: pc_score += 20; pc_findings.append(f"FICO {fico} — okay, but expect higher interest rates")
-        elif fico >= 640: pc_score += 10; pc_findings.append(f"FICO {fico} — below what most banks want (680+)"); pc_actions.append("Work on raising your FICO above 680 — pay down credit cards and dispute any errors on your report")
-        else: pc_findings.append(f"FICO {fico} — this will limit you to SBA microloans or secured lending"); pc_actions.append("Hold off on applying until your FICO improves above 640")
-
-        if util <= 20: pc_score += 25; pc_findings.append(f"Credit card usage {util:.0f}% — excellent")
-        elif util <= 30: pc_score += 20; pc_findings.append(f"Credit card usage {util:.0f}% — good")
-        elif util <= 50: pc_score += 10; pc_findings.append(f"Credit card usage {util:.0f}% — banks want this under 30%"); pc_actions.append(f"Pay down your credit card balances to get usage under 30% (currently {util:.0f}%)")
-        else: pc_findings.append(f"Credit card usage {util:.0f}% — too high, will hurt your application"); pc_actions.append(f"Get your credit card usage from {util:.0f}% down to under 30% before applying")
-
-        total_lates = late30 + late60 + late90
-        if total_lates == 0 and derogs == 0: pc_score += 25; pc_findings.append("Clean payment history — no late payments or negative marks")
-        elif total_lates <= 1 and derogs == 0: pc_score += 15; pc_findings.append(f"{total_lates} late payment on your record")
-        else:
-            if total_lates > 0: pc_findings.append(f"{total_lates} late payments on your record")
-            if derogs > 0: pc_findings.append(f"{derogs} negative mark(s) on your credit"); pc_actions.append("Try to get negative marks removed — call the creditor and negotiate a pay-for-delete agreement")
-
-        inquiries = p.get("recent_inquiries_6mo", 0)
-        if inquiries <= 2: pc_score += 10
-        elif inquiries <= 4: pc_score += 5; pc_findings.append(f"{inquiries} recent credit checks — banks may wonder if you're desperate for credit")
-        else: pc_findings.append(f"{inquiries} recent credit checks — stop applying for credit until you're ready"); pc_actions.append("Don't apply for any new credit for 6 months before your loan application")
-    else:
-        pc_findings.append("No personal credit data uploaded yet")
-        pc_actions.append("Upload your credit report so we can give you a complete readiness score")
-
-    scores["Your Personal Credit"] = {"score": pc_score, "weight": 0.25, "findings": pc_findings, "actions": pc_actions}
-
-    # ── 2. Business Credit (20%) ──
-    bc_score = 0
-    bc_findings = []
-    bc_actions = []
-    if credit and credit.get("business_profile"):
-        bp = credit["business_profile"]
-        paydex = bp.get("paydex_score", 0)
-        yrs = bp.get("years_in_business", 0)
-        dbt = bp.get("days_beyond_terms_avg", 99)
-        liens = bp.get("liens", 0)
-        judgments = bp.get("judgments", 0)
-
-        if paydex >= 80: bc_score += 35; bc_findings.append(f"Paydex {paydex} — strong, means you pay vendors on time or early")
-        elif paydex >= 65: bc_score += 20; bc_findings.append(f"Paydex {paydex} — okay, but banks like 80+"); bc_actions.append("Pay your vendors faster to push your Paydex above 80")
-        elif paydex >= 50: bc_score += 10; bc_findings.append(f"Paydex {paydex} — shows slow payment to vendors"); bc_actions.append(f"Your Paydex of {paydex} tells banks you pay late — make paying vendors on time a priority")
-        else: bc_findings.append(f"Paydex {paydex} — this is a red flag for lenders"); bc_actions.append("Focus on paying every vendor on time for the next 6 months to rebuild your Paydex score")
-
-        if yrs >= 5: bc_score += 25; bc_findings.append(f"{yrs} years in business — established track record")
-        elif yrs >= 2: bc_score += 15; bc_findings.append(f"{yrs} years in business — meets minimum for most bank loans")
-        elif yrs >= 1: bc_score += 5; bc_findings.append(f"Only {yrs} year(s) in business — many lenders want 2+"); bc_actions.append("Consider SBA microloans which work with newer businesses")
-        else: bc_findings.append("Less than 1 year in business — most banks won't lend yet"); bc_actions.append("Build more operating history — look into SBA microloans or community development lenders")
-
-        if dbt <= 10: bc_score += 20; bc_findings.append(f"Paying vendors {dbt:.0f} days beyond terms — on time")
-        elif dbt <= 30: bc_score += 10; bc_findings.append(f"Paying vendors {dbt:.0f} days late on average"); bc_actions.append("Catch up on vendor payments — being 30+ days late shows up on your business credit")
-        else: bc_findings.append(f"Paying vendors {dbt:.0f} days late — this will concern lenders"); bc_actions.append(f"You're paying {dbt:.0f} days late on average — make this your top priority to fix")
-
-        if liens > 0: bc_score = max(bc_score - 15, 0); bc_findings.append(f"{liens} tax lien(s) on file — banks check for these"); bc_actions.append("Resolve tax liens before applying — this is often a deal-breaker")
-        if judgments > 0: bc_score = max(bc_score - 15, 0); bc_findings.append(f"{judgments} judgment(s) against your business"); bc_actions.append("Clear any legal judgments before approaching a lender")
-    else:
-        bc_findings.append("No business credit data uploaded yet")
-        bc_actions.append("Upload your business credit report for a complete assessment")
-
-    scores["Your Business Credit"] = {"score": bc_score, "weight": 0.20, "findings": bc_findings, "actions": bc_actions}
-
-    # ── 3. Cash & Runway (20%) ──
-    cash_score = 0
-    cash_findings = []
-    cash_actions = []
-    if cash:
-        total = cash.get("total_balance", 0)
-        accts = cash.get("accounts", [])
-        if total >= 500_000: cash_score += 50; cash_findings.append(f"Total cash {fmt(total)} — strong position")
-        elif total >= 100_000: cash_score += 35; cash_findings.append(f"Total cash {fmt(total)} — solid")
-        elif total >= 25_000: cash_score += 15; cash_findings.append(f"Total cash {fmt(total)} — banks want to see more reserves"); cash_actions.append("Build your cash reserves — banks want to see you can handle a slow month")
-        else: cash_findings.append(f"Only {fmt(total)} in cash — this will concern lenders"); cash_actions.append("You need more cash on hand before applying — banks want 3+ months of operating expenses saved")
-
-        if len(accts) >= 2: cash_score += 15; cash_findings.append(f"{len(accts)} bank accounts — shows financial organization")
-        elif len(accts) == 1: cash_score += 5; cash_findings.append("Single bank account")
-
-        forecast, _ = run_safe(forecast_cash_position, DATA, 90)
-        if forecast and forecast.get("projections"):
-            projs = forecast["projections"]
-            ending = [p.get("ending_balance", 0) for p in projs]
-            if all(e > 0 for e in ending):
-                cash_score += 35; cash_findings.append("Cash stays positive for the next 90 days — good sign")
-            elif any(e <= 0 for e in ending):
-                cash_findings.append("Your cash could run negative in the next 90 days"); cash_actions.append("Fix your cash flow before applying — running out of cash is the #1 reason banks say no")
-            else:
-                cash_score += 15
-    else:
-        cash_findings.append("No bank statement data uploaded yet")
-        cash_actions.append("Upload your bank statements so we can check your cash position")
-
-    scores["Your Cash Position"] = {"score": cash_score, "weight": 0.20, "findings": cash_findings, "actions": cash_actions}
-
-    # ── 4. Working Capital (15%) ──
-    wc_score = 0
-    wc_findings = []
-    wc_actions = []
-    if wc_data:
-        cr = wc_data.get("current_ratio", 0)
-        dso = wc_data.get("days_sales_outstanding", 0)
-        ccc = wc_data.get("cash_conversion_cycle_days", 0)
-        runway = wc_data.get("runway_days", 0)
-
-        if cr >= 2.0: wc_score += 35; wc_findings.append(f"Current ratio {cr:.2f}x — you can easily cover your short-term bills")
-        elif cr >= 1.5: wc_score += 25; wc_findings.append(f"Current ratio {cr:.2f}x — healthy")
-        elif cr >= 1.2: wc_score += 15; wc_findings.append(f"Current ratio {cr:.2f}x — a little tight"); wc_actions.append("Try to get your current ratio above 1.5x by paying down short-term debts")
-        elif cr >= 1.0: wc_score += 5; wc_findings.append(f"Current ratio {cr:.2f}x — banks prefer at least 1.25x"); wc_actions.append(f"Your {cr:.2f}x ratio means you're barely covering your bills — build up current assets")
-        else: wc_findings.append(f"Current ratio {cr:.2f}x — you owe more short-term than you have"); wc_actions.append("Fix your negative working capital before applying — this will block most financing")
-
-        if dso <= 30: wc_score += 25; wc_findings.append(f"Getting paid in {dso:.0f} days on average — fast collections")
-        elif dso <= 45: wc_score += 15; wc_findings.append(f"Getting paid in {dso:.0f} days — reasonable")
-        elif dso <= 60: wc_score += 5; wc_findings.append(f"Taking {dso:.0f} days to collect payment — banks see this as slow"); wc_actions.append(f"Speed up your collections — offer 2% discounts for paying within 10 days")
-        else: wc_findings.append(f"Taking {dso:.0f} days to collect — this is a problem"); wc_actions.append(f"Your customers are taking {dso:.0f} days to pay — tighten your payment terms now")
-
-        if ccc <= 30: wc_score += 20; wc_findings.append(f"Cash cycle {ccc:.0f} days — money flows back quickly")
-        elif ccc <= 60: wc_score += 10; wc_findings.append(f"Cash cycle {ccc:.0f} days — moderate")
-        else: wc_findings.append(f"Cash cycle {ccc:.0f} days — your money is tied up too long"); wc_actions.append("Shorten your cash cycle — collect faster and negotiate longer payment terms with suppliers")
-
-        if runway >= 180: wc_score += 20; wc_findings.append(f"{runway:.0f} days of runway — comfortable buffer")
-        elif runway >= 90: wc_score += 10; wc_findings.append(f"{runway:.0f} days of runway — adequate")
-        else: wc_findings.append(f"Only {runway:.0f} days of runway — banks want 90+ days"); wc_actions.append(f"Build up from {runway:.0f} to at least 90 days of runway before applying")
-    else:
-        wc_findings.append("Working capital details not entered yet")
-        wc_actions.append("Enter your working capital numbers above for a more accurate score")
-
-    scores["Working Capital"] = {"score": wc_score, "weight": 0.15, "findings": wc_findings, "actions": wc_actions}
-
-    # ── 5. Existing Debt (10%) ──
-    debt_score = 0
-    debt_findings = []
-    debt_actions = []
-    if cov:
-        breaches = cov.get("breaches", 0)
-        warnings = cov.get("warnings", 0)
-        overall = cov.get("overall_status", "unknown")
-
-        if overall == "compliant" and breaches == 0 and warnings == 0:
-            debt_score = 100; debt_findings.append("All existing loan agreements are in good standing")
-        elif overall == "compliant" and warnings > 0:
-            debt_score = 60; debt_findings.append(f"You're compliant but have {warnings} warning(s) — a new lender will ask about these"); debt_actions.append("Get more headroom on your existing loan covenants before taking on new debt")
-        elif breaches > 0:
-            debt_findings.append(f"You have {breaches} covenant breach(es) — this will likely block new financing")
-            debt_actions.append("Resolve all existing loan violations before applying for anything new")
-    else:
-        debt_score = 70
-        debt_findings.append("No existing loan data on file — that's not necessarily bad")
-
-    scores["Existing Debt"] = {"score": debt_score, "weight": 0.10, "findings": debt_findings, "actions": debt_actions}
-
-    # ── 6. Documentation (10%) ──
-    doc_score = 0
-    doc_findings = []
-    doc_actions = []
-    doc_checklist = {
-        "Bank statements": cash is not None,
-        "Personal credit report": credit is not None and bool(credit.get("personal_profiles")),
-        "Business credit report": credit is not None and bool(credit.get("business_profile")),
-        "Existing debt schedule": cov is not None,
-        "Working capital data": wc_data is not None,
-    }
-    docs_present = sum(1 for v in doc_checklist.values() if v)
-    docs_total = len(doc_checklist)
-    doc_score = int((docs_present / docs_total) * 100)
-    doc_findings.append(f"{docs_present} of {docs_total} key documents loaded")
-    missing = [k for k, v in doc_checklist.items() if not v]
-    if missing:
-        doc_actions.append(f"Still needed: {', '.join(missing)}")
-
-    scores["Documentation"] = {"score": doc_score, "weight": 0.10, "findings": doc_findings, "actions": doc_actions}
-
-    # ════════════════════════════════════════════════════════
-    #  OVERALL SCORE
-    # ════════════════════════════════════════════════════════
-    overall_score = min(sum(s["score"] * s["weight"] for s in scores.values()), 100)
-
-    if overall_score >= 75: overall_status = "strong"
-    elif overall_score >= 55: overall_status = "fair"
-    elif overall_score >= 35: overall_status = "needs_work"
-    else: overall_status = "not_ready"
-
+    overall_score = readiness["score"]
+    overall_status = readiness["rating"]
     score_color = GREEN if overall_score >= 75 else YELLOW if overall_score >= 50 else RED
 
     st.markdown(f"""<div class="card" style="text-align:center;padding:2rem;">
@@ -1441,18 +1256,20 @@ elif page == "Get Your Score":
 <div style="font-size:1rem;color:{TEXT_SECONDARY};margin-top:0.5rem;">out of 100</div>
 <div style="margin-top:1rem;">{tag_html(overall_status)}</div>
 </div>""", unsafe_allow_html=True)
+    if readiness["missing_inputs"]:
+        st.caption(f"Missing so far: {', '.join(readiness['missing_inputs'])}. "
+                   "Missing items count as zero, so adding them will raise your score.")
 
     # ── Category Breakdown ──
     st.markdown('<hr class="section-divider">', unsafe_allow_html=True)
     st.markdown("### What's Helping and What's Hurting")
 
-    for cat_name, cat_data in scores.items():
-        cat_score = cat_data["score"]
-        cat_weight = cat_data["weight"]
+    for cat in readiness["categories"]:
+        cat_name = _CAT_LABEL.get(cat["category"], cat["category"])
+        cat_score = cat["score"]
+        cat_weight = cat["weight_pct"] / 100
         cat_weighted = cat_score * cat_weight
-        if cat_score >= 70: cat_status = "strong"
-        elif cat_score >= 40: cat_status = "fair"
-        else: cat_status = "weak"
+        cat_status = cat["status"]
 
         with st.expander(f"{cat_name} — {cat_score}/100 ({cat_weight*100:.0f}% of your score)"):
             c1, c2, c3 = st.columns(3)
@@ -1460,14 +1277,14 @@ elif page == "Get Your Score":
             c2.metric("Weight", f"{cat_weight*100:.0f}%")
             c3.metric("Points", f"{cat_weighted:.0f}")
 
-            if cat_data["findings"]:
+            if cat["findings"]:
                 st.markdown("**What we found:**")
-                for f in cat_data["findings"]:
+                for f in cat["findings"]:
                     st.markdown(status_html(cat_status, f), unsafe_allow_html=True)
 
-            if cat_data["actions"]:
+            if cat["actions"]:
                 st.markdown("**What to do:**")
-                for a in cat_data["actions"]:
+                for a in cat["actions"]:
                     st.markdown(f"- {a}")
 
     # ── Top Actions ──
@@ -1475,20 +1292,12 @@ elif page == "Get Your Score":
     st.markdown("### Your Top Action Items")
     st.caption("Fix these before walking into the bank.")
 
-    all_actions = []
-    priority_order = ["Your Personal Credit", "Your Business Credit", "Your Cash Position", "Existing Debt", "Working Capital", "Documentation"]
-    for cat in priority_order:
-        if cat in scores:
-            for action in scores[cat]["actions"]:
-                all_actions.append({"category": cat, "action": action, "score": scores[cat]["score"]})
-    all_actions.sort(key=lambda x: x["score"])
-
-    if all_actions:
-        for i, item in enumerate(all_actions[:8], 1):
-            urgency = "weak" if item["score"] < 30 else "fair" if item["score"] < 60 else "strong"
-            action_text = item["action"]
-            cat_text = item["category"]
-            st.markdown(status_html(urgency, f"{i}. {action_text}", cat_text), unsafe_allow_html=True)
+    if readiness["top_actions"]:
+        for item in readiness["top_actions"]:
+            s = cat_scores[item["category"]]
+            urgency = "weak" if s < 30 else "fair" if s < 60 else "strong"
+            st.markdown(status_html(urgency, f'{item["priority"]}. {item["action"]}',
+                                    _CAT_LABEL.get(item["category"], item["category"])), unsafe_allow_html=True)
     else:
         st.markdown(status_html("strong", "You look ready — no major issues found"), unsafe_allow_html=True)
 
@@ -1496,52 +1305,10 @@ elif page == "Get Your Score":
     st.markdown('<hr class="section-divider">', unsafe_allow_html=True)
     st.markdown("### Loans You May Qualify For")
 
-    fico_score = 0
-    if credit and credit.get("personal_profiles"):
-        fico_score = credit["personal_profiles"][0].get("credit_score", 0)
-    paydex_score = 0
-    yrs_in_biz = 0
-    if credit and credit.get("business_profile"):
-        paydex_score = credit["business_profile"].get("paydex_score", 0)
-        yrs_in_biz = credit["business_profile"].get("years_in_business", 0)
-    total_cash_val = cash.get("total_balance", 0) if cash else 0
-    has_breach = cov.get("breaches", 0) > 0 if cov else False
-
-    products = []
-    if fico_score >= 680 and yrs_in_biz >= 2 and not has_breach:
-        rate = "Prime + 1-3%" if fico_score >= 720 else "Prime + 2-5%"
-        products.append({"name": "Bank Line of Credit", "likelihood": "strong", "rate": rate,
-                         "detail": "A revolving credit line for day-to-day expenses. You draw what you need and only pay interest on what you use."})
-    elif fico_score >= 640:
-        products.append({"name": "Bank Line of Credit", "likelihood": "fair", "rate": "Prime + 3-6%",
-                         "detail": "Possible but you'll likely need collateral or a co-signer due to your credit profile."})
-
-    if fico_score >= 640 and yrs_in_biz >= 1:
-        products.append({"name": "SBA 7(a) Loan", "likelihood": "strong" if fico_score >= 680 else "fair",
-                         "rate": "Prime + 2.25-4.75%",
-                         "detail": "Government-backed loan up to $5M with longer repayment terms. Takes 2-3 months to process but offers better rates than conventional loans."})
-
-    if yrs_in_biz >= 0:
-        products.append({"name": "SBA Microloan", "likelihood": "strong", "rate": "6-9%",
-                         "detail": "Up to $50K from nonprofit lenders. Great if you're newer in business or still building credit."})
-
-    if fico_score >= 600:
-        products.append({"name": "Equipment Financing", "likelihood": "strong" if fico_score >= 680 else "fair",
-                         "rate": "5-15%",
-                         "detail": "Borrow to buy equipment — the equipment itself is your collateral, making this easier to qualify for."})
-
-    if total_cash_val > 0:
-        products.append({"name": "Invoice Financing", "likelihood": "fair",
-                         "rate": "1-5% per invoice",
-                         "detail": "Sell your unpaid invoices for immediate cash. The lender looks at your customers' credit, not yours."})
-
-    if fico_score >= 700 and yrs_in_biz >= 3 and not has_breach:
-        products.append({"name": "Term Loan", "likelihood": "strong", "rate": "Prime + 1-4%",
-                         "detail": "A fixed amount with a fixed repayment schedule. Best for specific investments like expansion or real estate."})
-
+    products = readiness["loan_options"]
     if products:
         for prod in products:
-            with st.expander(f'{prod["name"]} — Est. Rate: {prod["rate"]}'):
+            with st.expander(f'{prod["product"]} — Est. Rate: {prod["typical_rate"]}'):
                 st.markdown(f'Likelihood: {tag_html(prod["likelihood"])}', unsafe_allow_html=True)
                 st.markdown(prod["detail"])
     else:
@@ -1552,22 +1319,9 @@ elif page == "Get Your Score":
     st.markdown("### What to Bring to the Bank")
     st.caption("Have these ready when you sit down with a banker.")
 
-    banker_docs = [
-        ("3 years of business tax returns", "Every lender will ask for these"),
-        ("3 years of personal tax returns", "Needed for the personal guaranty all small business loans require"),
-        ("Year-to-date profit & loss statement", "Shows how the business is doing this year"),
-        ("Current balance sheet", "Shows what you own vs. what you owe"),
-        ("Accounts receivable aging", "Who owes you money and how old those invoices are"),
-        ("Accounts payable aging", "What you owe and your payment patterns"),
-        ("List of all existing debts", "Every loan, line of credit, and lease with balances and monthly payments"),
-        ("Personal financial statement", "Your personal assets and debts — the bank will give you their form"),
-        ("Business plan or use-of-funds", "What the money is for and how it helps the business"),
-        ("6 months of bank statements", "Shows your real cash flow patterns"),
-        ("Business licenses and formation docs", "Articles of incorporation, LLC operating agreement, etc."),
-    ]
-
-    for doc_name, doc_desc in banker_docs:
-        st.markdown(status_html("strong", doc_name, doc_desc), unsafe_allow_html=True)
+    for doc in readiness["bring_to_bank"]:
+        st.markdown(status_html("strong", doc["document"], doc["why"]), unsafe_allow_html=True)
+    st.caption(readiness["disclaimer"])
 
 
 # ═══════════════════════════════════════════════════════════
