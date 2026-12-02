@@ -1,13 +1,13 @@
 [project]
 name = "treasury-mcp-os"
-version = "0.2.0"
-description = "MCP server for small-business treasury and credit analysis: cash, forecasting, working capital, covenants, FX, and loan readiness."
+version = "0.2.1"
+description = "MCP server for small-business loan readiness, cash-flow forecasting, credit reports and loan covenants. Free, no API key."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Grant Page" }]
 requires-python = ">=3.11"
-keywords = ["mcp", "mcp-server", "model-context-protocol", "treasury", "banking", "fintech", "credit", "cash-flow", "small-business"]
+keywords = ["mcp", "mcp-server", "model-context-protocol", "small-business", "loan-readiness", "business-loan", "sba-loan", "cash-flow", "cash-flow-forecast", "credit-report", "banking", "fintech", "treasury"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Financial and Insurance Industry",

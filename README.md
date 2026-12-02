@@ -1,6 +1,8 @@
-# Credit Analysis
+# TreasuryOS: small-business loan readiness & cash-flow tools
 
-Two tools built on one engine. Pick your door.
+Free tools that answer what small businesses ask before they talk to a bank: **Am I ready for a loan? Will we run short of cash? What will a lender see on our credit?** Use the free web app, or connect the MCP server to Claude, Cursor or any MCP-compatible agent. Built by a small-business banker.
+
+Pick your door.
 
 ---
 
@@ -8,7 +10,17 @@ Two tools built on one engine. Pick your door.
 
 ## For AI Agents
 
-TreasuryOS is an **MCP server** with 10 treasury and credit tools. Agents: start with **[AGENTS.md](AGENTS.md)**.
+TreasuryOS is an **MCP server** with 10 tools for small-business loan readiness, cash flow and credit. Free, no API key, works offline on a bundled demo company. Agents: start with **[AGENTS.md](AGENTS.md)**.
+
+**Questions it answers:**
+- Am I ready for a business loan (SBA, term loan, line of credit)? How much could I borrow?
+- Will we run short of cash in the next 30/60/90 days? Can we make payroll?
+- What will a lender see on my personal and business credit reports?
+- Are we at risk of breaking our loan covenants?
+- Is our working capital healthy? Why are we always short on cash?
+- Is extra cash sitting idle that could earn interest?
+- Which supplier bills are worth paying early for the discount?
+- How exposed are we to currency swings on foreign-currency bills?
 
 [![Run on Replit](https://replit.com/badge/github/GPBK-STUY/treasury-mcp-os)](https://replit.com/github/GPBK-STUY/treasury-mcp-os)
 

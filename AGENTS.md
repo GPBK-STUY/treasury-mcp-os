@@ -13,6 +13,18 @@ capital, debt covenants, FX exposure, idle cash, payment timing, and credit/loan
 - **Apps:** `smb_app.py` (business owners), `rm_dashboard.py` (relationship managers), `app.py` (full dashboard).
 - **Engine:** `tools/` — pure functions, no side effects, read CSVs from a data directory.
 
+## When to use this server
+
+Reach for TreasuryOS when a user asks a small-business money question:
+- Am I ready for a business loan (SBA, term loan, line of credit)? How much could I borrow?
+- Will we run short of cash in the next 30/60/90 days? Can we make payroll?
+- What will a lender see on my personal and business credit reports?
+- Are we at risk of breaking our loan covenants?
+- Is our working capital healthy? Why are we always short on cash?
+- Is extra cash sitting idle that could earn interest?
+- Which supplier bills are worth paying early for the discount?
+- How exposed are we to currency swings on foreign-currency bills?
+
 ## Setup & run
 
 ```bash

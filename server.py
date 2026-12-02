@@ -1,4 +1,4 @@
-"""TreasuryOS MCP Server — Composable Financial Intelligence for Commercial Banking."""
+"""TreasuryOS MCP Server — small-business loan readiness, cash flow and credit tools."""
 import io
 import os
 import sys
@@ -179,7 +179,9 @@ def _tag(result: dict, label: str) -> dict:
     return out
 
 
-INSTRUCTIONS = """TreasuryOS: treasury and credit analysis for small-business banking.
+INSTRUCTIONS = """TreasuryOS: answers small-business money questions the way a banker would.
+Use it for: loan readiness (SBA, term loans, lines of credit), cash flow and runway, credit reports,
+loan covenant compliance, idle cash, paying bills early, and foreign-currency risk.
 Act as a junior relationship manager: outputs are advisory, never lending decisions.
 
 Data: with no data passed, tools analyze a bundled DEMO company (Apex Manufacturing).
@@ -201,8 +203,9 @@ mcp = FastMCP("TreasuryOS", instructions=INSTRUCTIONS)
 
 @mcp.tool()
 def get_data_format() -> dict:
-    """Describe the data each tool accepts: file names, required and optional columns, allowed values,
-    and an example row. Call this before passing a business's own data in the `data` argument."""
+    """Start here to analyze a real business instead of the demo. Shows how to pass its bank
+    accounts, transactions, bills, loan covenants and credit reports to the other tools: required columns,
+    allowed values and an example row for each."""
     used_by = {
         "accounts": ["get_cash_position", "scan_idle_balances", "forecast_cash_position", "assess_credit_position (optional)"],
         "transactions": ["forecast_cash_position"],
@@ -221,8 +224,9 @@ def get_data_format() -> dict:
 
 @mcp.tool()
 def get_cash_position(data: ClientData = None, data_dir: DataDir = None) -> dict:
-    """Get aggregated cash position across all bank accounts.
-    Returns balances by currency and account type. Needs: accounts."""
+    """How much cash does this business have? Totals bank balances across all accounts, by
+    currency and account type (checking, savings, money market, CDs).
+    Use for: "what's our cash position", "how much do we have in the bank". Needs: accounts."""
     with _source(data, data_dir, ["accounts"]) as (d, label):
         return _tag(_get_cash_position(data_dir=d), label)
 
@@ -231,8 +235,10 @@ def get_cash_position(data: ClientData = None, data_dir: DataDir = None) -> dict
 def scan_idle_balances(operating_reserve_pct: float = 0.20,
                        target_yield_bps: int = 450,
                        data: ClientData = None, data_dir: DataDir = None) -> dict:
-    """Scan checking and savings for idle cash that could earn higher yields.
-    Args: operating_reserve_pct (default 0.20), target_yield_bps (default 450). Needs: accounts."""
+    """Is this business leaving money on the table? Finds cash in checking and savings above a
+    safe operating reserve that could earn more interest, and estimates the interest being missed.
+    Use for: "where should we put extra cash", "are we earning enough on our deposits".
+    Args: operating_reserve_pct (default 0.20 = keep 20%), target_yield_bps (default 450 = 4.50%). Needs: accounts."""
     with _source(data, data_dir, ["accounts"]) as (d, label):
         return _tag(_scan_idle_balances(d, operating_reserve_pct, target_yield_bps), label)
 
@@ -240,8 +246,10 @@ def scan_idle_balances(operating_reserve_pct: float = 0.20,
 @mcp.tool()
 def forecast_cash_position(horizon_days: int = 90,
                            data: ClientData = None, data_dir: DataDir = None) -> dict:
-    """Forecast cash position using historical transaction patterns.
-    Args: horizon_days (default 90, 7-365). Needs: accounts, transactions."""
+    """Will this business run short of cash? Projects the bank balance 7-365 days ahead
+    (default 90) from past money in and money out, and flags low runway.
+    Use for: "can we make payroll", "cash flow forecast", "how much runway do we have".
+    Needs: accounts, transactions."""
     with _source(data, data_dir, ["accounts", "transactions"]) as (d, label):
         return _tag(_forecast_cash_position(d, min(max(horizon_days, 7), 365)), label)
 
@@ -250,8 +258,11 @@ def forecast_cash_position(horizon_days: int = 90,
 def analyze_working_capital(current_assets: float, current_liabilities: float,
                             annual_revenue: float, accounts_receivable: float,
                             accounts_payable: float, annual_cogs: float) -> dict:
-    """Analyze working capital health from balance-sheet and income-statement figures.
-    All values in the same currency (USD). Takes numbers directly; no data files needed."""
+    """Is this business's working capital healthy enough to borrow or grow? From
+    balance-sheet and income figures, calculates the current ratio, days to collect from customers, days to
+    pay suppliers and the cash conversion cycle.
+    Use for: "why are we always short on cash", "is my working capital OK for a loan".
+    Takes plain numbers in USD; no data files needed."""
     return _analyze_working_capital(current_assets, current_liabilities,
                                     annual_revenue, accounts_receivable,
                                     accounts_payable, annual_cogs)
@@ -260,33 +271,39 @@ def analyze_working_capital(current_assets: float, current_liabilities: float,
 @mcp.tool()
 def optimize_payment_timing(available_cash: float = 0.0,
                             data: ClientData = None, data_dir: DataDir = None) -> dict:
-    """Find early-payment discounts that beat cost of capital.
-    Args: available_cash budget (0 = show all opportunities). Needs: vendors."""
+    """Should this business pay any bills early? Finds supplier early-payment discounts
+    (like 2/10 net 30) worth taking, ranked by annualized return, within an optional cash budget.
+    Use for: "which invoices should we pay early", "is the vendor discount worth it".
+    Args: available_cash (0 = show all opportunities). Needs: vendors."""
     with _source(data, data_dir, ["vendors"]) as (d, label):
         return _tag(_optimize_payment_timing(d, available_cash), label)
 
 
 @mcp.tool()
 def scan_fx_exposure(data: ClientData = None, data_dir: DataDir = None) -> dict:
-    """Scan for unhedged FX exposures in vendor payables.
-    Calculates Value at Risk and recommends hedging strategies. Needs: vendors, fx_rates."""
+    """Is this business exposed to currency swings? Finds unpaid bills owed in foreign
+    currencies (EUR, GBP, etc.), estimates the value at risk and suggests hedging.
+    Use for: "we pay suppliers in euros", "how much currency risk do we have". Needs: vendors, fx_rates."""
     with _source(data, data_dir, ["vendors", "fx_rates"]) as (d, label):
         return _tag(_scan_fx_exposure(d), label)
 
 
 @mcp.tool()
 def monitor_debt_covenants(data: ClientData = None, data_dir: DataDir = None) -> dict:
-    """Monitor debt covenant compliance across credit facilities.
-    Flags breaches and warnings (within 10% of threshold). Needs: covenants."""
+    """Is this business at risk of breaking its loan terms? Checks loan covenants
+    (debt service coverage, leverage, current ratio, etc.) against current values and flags breaches and
+    near-misses (within 10%).
+    Use for: "are we in compliance with our loan", "covenant check". Needs: covenants."""
     with _source(data, data_dir, ["covenants"]) as (d, label):
         return _tag(_monitor_debt_covenants(d), label)
 
 
 @mcp.tool()
 def parse_credit_report(data: ClientData = None, data_dir: DataDir = None) -> dict:
-    """Parse personal and business credit report summaries.
-    Extracts FICO scores, Paydex, utilization, payment history, derogatories,
-    and public records. Needs: personal_credit and/or business_credit."""
+    """What do the credit reports say? Summarizes owner (FICO) and business (Paydex) credit:
+    scores, card utilization, late payments, collections, liens and bankruptcies.
+    Use when a user shares a credit report or asks "how's my credit for a business loan".
+    Needs: personal_credit and/or business_credit."""
     with _source(data, data_dir, [], ["personal_credit", "business_credit"]) as (d, label):
         return _tag(_parse_credit_report(data_dir=d), label)
 
@@ -294,11 +311,11 @@ def parse_credit_report(data: ClientData = None, data_dir: DataDir = None) -> di
 @mcp.tool()
 def assess_credit_position(annual_gross_income: float = 0.0,
                            data: ClientData = None, data_dir: DataDir = None) -> dict:
-    """Assess combined credit + cash flow lending readiness.
-    Integrates credit reports with cash position and covenant data to produce
-    an overall credit rating, risk factors, lending capacity estimate, and
-    cross-sell opportunities.
-    Args: annual_gross_income (combined guarantor income for DTI calc, 0 to skip).
+    """Can this business get a loan, and how much? Combines owner and business credit
+    with cash and existing loan terms into an overall credit rating, the risks a lender will see, an
+    estimated borrowing capacity and related banking products to consider.
+    Use for: "am I ready for a business loan", "SBA loan readiness", "will the bank approve me".
+    Args: annual_gross_income (owners' combined yearly income, for debt-to-income; 0 to skip).
     Needs: personal_credit and/or business_credit; accounts and covenants improve the result."""
     with _source(data, data_dir, [], ["personal_credit", "business_credit"]) as (d, label):
         return _tag(_assess_credit_position(data_dir=d, annual_gross_income=annual_gross_income), label)

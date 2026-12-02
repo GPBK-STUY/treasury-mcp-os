@@ -1,17 +1,32 @@
 # TreasuryOS (treasury-mcp-os)
 
-> MCP server and Streamlit apps for small-business banking: cash position, forecasting, working capital, debt covenants, FX exposure, idle cash, payment timing, and credit / loan-readiness scoring. Python 3.11+, no API keys, runs on local CSV data.
+> Free MCP server and web app for small-business loan readiness, cash-flow forecasting, credit reports and loan covenants, built by a small-business banker. Install: `uvx treasury-mcp-os`. Python 3.11+, no API key. Tools analyze a business's own data passed inline, or a bundled demo company.
+
+## Questions this answers
+- Am I ready for a business loan (SBA, term loan, line of credit)? How much could I borrow?
+- Will we run short of cash in the next 30/60/90 days? Can we make payroll?
+- What will a lender see on my personal and business credit reports?
+- Are we at risk of breaking our loan covenants?
+- Is our working capital healthy? Why are we always short on cash?
+- Is extra cash sitting idle that could earn interest?
+- Which supplier bills are worth paying early for the discount?
+- How exposed are we to currency swings on foreign-currency bills?
 
 ## Docs
-- [AGENTS.md](https://github.com/GPBK-STUY/treasury-mcp-os/blob/main/AGENTS.md): setup, run commands, MCP tool reference, data format, conventions
-- [CLAUDE.md](https://github.com/GPBK-STUY/treasury-mcp-os/blob/main/CLAUDE.md): tool-chaining patterns and financial/credit guardrails
+- [AGENTS.md](https://github.com/GPBK-STUY/treasury-mcp-os/blob/main/AGENTS.md): setup, tool reference, data format, conventions
+- [CLAUDE.md](https://github.com/GPBK-STUY/treasury-mcp-os/blob/main/CLAUDE.md): tool-chaining patterns and lending guardrails
 - [README.md](https://github.com/GPBK-STUY/treasury-mcp-os/blob/main/README.md): overview and live app links
-- [QUICKSTART.md](https://github.com/GPBK-STUY/treasury-mcp-os/blob/main/QUICKSTART.md): Claude Desktop setup
+
+## Install
+- Any MCP client: `{"mcpServers": {"treasury-os": {"command": "uvx", "args": ["treasury-mcp-os"]}}}`
+- Claude Code: `claude mcp add treasury-os -- uvx treasury-mcp-os`
+- PyPI: https://pypi.org/project/treasury-mcp-os/
+- MCP Registry name: io.github.GPBK-STUY/treasury-mcp-os
 
 ## Code
-- [server.py](https://github.com/GPBK-STUY/treasury-mcp-os/blob/main/server.py): MCP server, 10 tools; tools accept a business's own data inline or analyze a bundled demo
+- [server.py](https://github.com/GPBK-STUY/treasury-mcp-os/blob/main/server.py): MCP server, 10 tools
 - [tools/](https://github.com/GPBK-STUY/treasury-mcp-os/tree/main/tools): analysis engine
 
 ## Live apps
-- [Business owner loan readiness](https://treasury-mcp-os-hrxsrpycxbotvmejybhmvy.streamlit.app/)
+- [Free loan readiness checker for business owners](https://treasury-mcp-os-hrxsrpycxbotvmejybhmvy.streamlit.app/)
 - [RM dashboard](https://treasury-os-rm.streamlit.app/)
