@@ -1220,16 +1220,16 @@ elif page == "Get Your Score":
         st.caption("You can find these on your balance sheet and P&L statement.")
         wc_c1, wc_c2 = st.columns(2)
         with wc_c1:
-            fr_current_assets = st.number_input("Current Assets ($)", min_value=0, value=0, step=100_000, key="fr_ca")
-            fr_accounts_receivable = st.number_input("Accounts Receivable ($)", min_value=0, value=0, step=100_000, key="fr_ar")
-            fr_annual_revenue = st.number_input("Annual Revenue ($)", min_value=0, value=0, step=500_000, key="fr_rev")
+            fr_current_assets = st.number_input("Current Assets ($)", min_value=0, value=0, step=1, key="fr_ca")
+            fr_accounts_receivable = st.number_input("Accounts Receivable ($)", min_value=0, value=0, step=1, key="fr_ar")
+            fr_annual_revenue = st.number_input("Annual Revenue ($)", min_value=0, value=0, step=1, key="fr_rev")
         with wc_c2:
-            fr_current_liabilities = st.number_input("Current Liabilities ($)", min_value=0, value=0, step=100_000, key="fr_cl")
-            fr_accounts_payable = st.number_input("Accounts Payable ($)", min_value=0, value=0, step=100_000, key="fr_ap")
-            fr_annual_cogs = st.number_input("Annual COGS ($)", min_value=0, value=0, step=500_000, key="fr_cogs")
+            fr_current_liabilities = st.number_input("Current Liabilities ($)", min_value=0, value=0, step=1, key="fr_cl")
+            fr_accounts_payable = st.number_input("Accounts Payable ($)", min_value=0, value=0, step=1, key="fr_ap")
+            fr_annual_cogs = st.number_input("Annual COGS ($)", min_value=0, value=0, step=1, key="fr_cogs")
 
     wc_data = None
-    if fr_current_assets > 0 and fr_current_liabilities > 0 and fr_annual_revenue > 0:
+    if fr_current_assets > 0 and fr_current_liabilities > 0:
         wc_data, _ = run_safe(analyze_working_capital,
                               float(fr_current_assets), float(fr_current_liabilities),
                               float(fr_annual_revenue), float(fr_accounts_receivable),
