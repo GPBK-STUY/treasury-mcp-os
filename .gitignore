@@ -5,3 +5,5 @@ __pycache__/
 uv.lock
 .venv/
 .claude/settings.local.json
+_local_sample_backup/
+CLAUDE-CITIZENS.md

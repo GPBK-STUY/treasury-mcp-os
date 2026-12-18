@@ -37,7 +37,7 @@ DATA_FILES = {
         "optional": ["yield_rate_bps", "last_updated"],
         "allowed_values": {"account_type": ["checking", "savings", "money_market", "cd"]},
         "notes": "Balances in the account's own currency. yield_rate_bps is the current yield in basis points (125 = 1.25%). The forecast starts from checking balances only.",
-        "example": {"account_id": "ACCT-001", "bank_name": "Citizens Bank", "account_type": "checking",
+        "example": {"account_id": "ACCT-001", "bank_name": "Northwind Bank", "account_type": "checking",
                     "currency": "USD", "balance": 2847500.00, "yield_rate_bps": 0, "last_updated": "2026-02-07"},
     },
     "transactions": {

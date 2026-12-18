@@ -84,13 +84,13 @@ class IdleCashOpportunity(BaseModel):
 
 **5 CSV files:**
 
-1. **accounts.csv** — 8 bank accounts across Citizens, JPMorgan, Deutsche Bank. Mix of checking (0 yield), savings (1.25%), money market (4.35-4.50%), and a CD (5.10%). Two currencies: USD and EUR.
+1. **accounts.csv** — 8 bank accounts across Northwind Bank, JPMorgan, Deutsche Bank. Mix of checking (0 yield), savings (1.25%), money market (4.35-4.50%), and a CD (5.10%). Two currencies: USD and EUR.
 
 2. **transactions.csv** — 44 transactions over 3 months. Realistic patterns: bi-weekly payroll (~$385k), monthly rent ($32k), quarterly taxes ($125k), AR collections ($165k-$525k), AP payments, loan payments ($45k/mo).
 
 3. **vendors.csv** — 10 vendors with different payment terms. Some have early-pay discounts (2/10 net 30), some don't. Three currencies (USD, EUR, JPY).
 
-4. **covenants.csv** — 5 debt covenants across two facilities (Citizens Revolver and JPM Term Loan). DSCR, leverage, current ratio, interest coverage, fixed charge coverage. All currently compliant but one is tight.
+4. **covenants.csv** — 5 debt covenants across two facilities (Northwind Revolver and JPM Term Loan). DSCR, leverage, current ratio, interest coverage, fixed charge coverage. All currently compliant but one is tight.
 
 5. **fx_rates.csv** — 4 currency pairs (EUR/USD, GBP/USD, USD/JPY, USD/CHF).
 
@@ -115,7 +115,7 @@ Each tool is a single Python file with a single function. This is important — 
 
 **Tool 3: Cash Flow Forecaster** (`tools/forecaster.py`)
 - **What it does:** Looks at 3 months of transaction history, calculates weekly averages by category, projects forward
-- **Banking logic:** Same concept as Citizens' forecaster, but the output feeds directly into other tools instead of sitting in a dashboard nobody checks
+- **Banking logic:** Same concept as a typical bank's internal cash forecaster, but the output feeds directly into other tools instead of sitting in a dashboard nobody checks
 - **Confidence levels:** Weeks 1-4 = high, 5-8 = medium, 9+ = low (forecasts degrade over time)
 
 **Tool 4: Working Capital Analyzer** (`tools/working_capital.py`)
