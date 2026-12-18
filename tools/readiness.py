@@ -81,7 +81,9 @@ def _business(credit):
         dbt = bp.get("days_beyond_terms_avg", 99)
         liens = bp.get("liens", 0)
         judgments = bp.get("judgments", 0)
-        if paydex >= 80: s += 35; f.append(f"Paydex {paydex}: strong, pays vendors on time or early")
+        if paydex is None:
+            f.append("Paydex not provided"); a.append("Pull the business credit report (D&B Paydex or Experian) so a lender's view of vendor payments can be scored")
+        elif paydex >= 80: s += 35; f.append(f"Paydex {paydex}: strong, pays vendors on time or early")
         elif paydex >= 65: s += 20; f.append(f"Paydex {paydex}: okay, but banks like 80+"); a.append("Pay vendors faster to push Paydex above 80")
         elif paydex >= 50: s += 10; f.append(f"Paydex {paydex}: shows slow payment to vendors"); a.append(f"A Paydex of {paydex} tells banks the business pays late; make paying vendors on time a priority")
         else: f.append(f"Paydex {paydex}: a red flag for lenders"); a.append("Pay every vendor on time for the next 6 months to rebuild the Paydex score")
@@ -91,7 +93,8 @@ def _business(credit):
         elif yrs >= 1: s += 5; f.append(f"Only {yrs} year(s) in business: many lenders want 2+"); a.append("Consider SBA microloans, which work with newer businesses")
         else: f.append("Less than 1 year in business: most banks won't lend yet"); a.append("Build more operating history; look into SBA microloans or community development lenders")
 
-        if dbt <= 10: s += 20; f.append(f"Paying vendors {dbt:.0f} days beyond terms: on time")
+        if dbt is None: pass
+        elif dbt <= 10: s += 20; f.append(f"Paying vendors {dbt:.0f} days beyond terms: on time")
         elif dbt <= 30: s += 10; f.append(f"Paying vendors {dbt:.0f} days late on average"); a.append("Catch up on vendor payments; 30+ days late shows up on business credit")
         else: f.append(f"Paying vendors {dbt:.0f} days late: this will concern lenders"); a.append(f"Paying {dbt:.0f} days late on average; make this the top priority to fix")
 
@@ -167,7 +170,9 @@ def _working_capital(wc):
 
 def _debt(cov):
     s, f, a = 0, [], []
-    if cov:
+    if cov and cov.get("no_existing_loans"):
+        s = 100; f.append("No existing business loans: no covenants or prior lender terms to worry about")
+    elif cov:
         breaches = cov.get("breaches", 0)
         warnings = cov.get("warnings", 0)
         overall = cov.get("overall_status", "unknown")
@@ -249,10 +254,12 @@ def compute_readiness(credit=None, cash=None, forecast=None, working_capital=Non
                       "detail": "Possible, but likely needs collateral or a co-signer given the credit profile."})
     if fico >= 640 and yrs >= 1:
         loans.append({"product": "SBA 7(a) Loan", "likelihood": "strong" if fico >= 680 else "fair",
-                      "typical_rate": "Prime + 2.25-4.75%",
-                      "detail": "Government-backed loan up to $5M with longer repayment terms. Takes 2-3 months but usually beats conventional rates."})
-    loans.append({"product": "SBA Microloan", "likelihood": "strong", "typical_rate": "6-9%",
-                  "detail": "Up to $50K from nonprofit lenders. Good for newer businesses or those still building credit."})
+                      "typical_rate": "SBA cap: Prime + 3% (over $350K) to Prime + 6.5% ($50K or less)",
+                      "detail": "Government-backed loan up to $5M with longer repayment terms. Takes 2-3 months but usually beats conventional rates. "
+                                "Since March 2026 the business must be 100% owned by U.S. citizens or U.S. nationals living in the U.S."})
+    loans.append({"product": "SBA Microloan", "likelihood": "strong", "typical_rate": "About 8-13%",
+                  "detail": "Up to $50K from nonprofit lenders. Good for newer businesses or those still building credit. "
+                            "Since April 2026 the business must be 100% owned by U.S. citizens or U.S. nationals."})
     if fico >= 600:
         loans.append({"product": "Equipment Financing", "likelihood": "strong" if fico >= 680 else "fair",
                       "typical_rate": "5-15%",
@@ -290,9 +297,51 @@ def compute_readiness(credit=None, cash=None, forecast=None, working_capital=Non
     }
 
 
+LOAN_STATUS = {
+    "none": {"no_existing_loans": True, "overall_status": "none", "breaches": 0, "warnings": 0},
+    "current": {"overall_status": "compliant", "breaches": 0, "warnings": 0},
+    "near_limit": {"overall_status": "warning", "breaches": 0, "warnings": 1},
+    "in_breach": {"overall_status": "breach", "breaches": 1, "warnings": 0},
+}
+
+
+def quick_inputs(fico_score=None, credit_card_utilization_pct=None, late_payments_last_2_years=None,
+                 recent_credit_inquiries=None, years_in_business=None, paydex_score=None,
+                 days_late_paying_vendors=None, tax_liens_or_judgments=None, cash_on_hand=None,
+                 number_of_bank_accounts=None, existing_loan_status=None):
+    """Turn numbers a business owner states in conversation into the shapes compute_readiness reads.
+    Returns (credit, cash, covenants) pieces, each None if not given."""
+    personal = None
+    if fico_score is not None:
+        personal = {"borrower_name": "Owner (self-reported)", "credit_score": int(fico_score),
+                    "revolving_utilization_pct": float(credit_card_utilization_pct) if credit_card_utilization_pct is not None else 100.0,
+                    "late_payments_30d": int(late_payments_last_2_years or 0), "late_payments_60d": 0, "late_payments_90d": 0,
+                    "derogatory_marks": 0, "recent_inquiries_6mo": int(recent_credit_inquiries or 0),
+                    "report_date": "self-reported"}
+    business = None
+    if years_in_business is not None:
+        lj = int(tax_liens_or_judgments or 0)
+        business = {"business_name": "Business (self-reported)", "report_date": "self-reported",
+                    "years_in_business": float(years_in_business),
+                    "paydex_score": int(paydex_score) if paydex_score is not None else None,
+                    "days_beyond_terms_avg": float(days_late_paying_vendors) if days_late_paying_vendors is not None else None,
+                    "liens": lj, "judgments": 0}
+    credit = None
+    if personal or business:
+        credit = {"personal_profiles": [personal] if personal else [], "business_profile": business}
+    cash = None
+    if cash_on_hand is not None:
+        n = max(int(number_of_bank_accounts or 1), 1)
+        cash = {"total_balance": float(cash_on_hand), "accounts": [{} for _ in range(n)]}
+    covenants = None
+    if existing_loan_status in LOAN_STATUS:
+        covenants = dict(LOAN_STATUS[existing_loan_status])
+    return credit, cash, covenants
+
+
 def score_loan_readiness(data_dir: str, current_assets: float = 0.0, current_liabilities: float = 0.0,
                          annual_revenue: float = 0.0, accounts_receivable: float = 0.0,
-                         accounts_payable: float = 0.0, annual_cogs: float = 0.0) -> dict:
+                         accounts_payable: float = 0.0, annual_cogs: float = 0.0, **quick) -> dict:
     """Run the underlying tools on data_dir and score loan readiness. Missing inputs lower the score
     and are listed in missing_inputs; they never raise."""
     from tools.aggregator import get_cash_position
@@ -314,10 +363,26 @@ def score_loan_readiness(data_dir: str, current_assets: float = 0.0, current_lia
     if current_assets > 0 and current_liabilities > 0:
         wc = safe(analyze_working_capital, current_assets, current_liabilities, annual_revenue,
                   accounts_receivable, accounts_payable, annual_cogs)
-    return compute_readiness(
+    cash = safe(get_cash_position, data_dir)
+    covenants = safe(monitor_debt_covenants, data_dir)
+    q_credit, q_cash, q_cov = quick_inputs(**quick)
+    self_reported = []
+    if credit is None and q_credit is not None:
+        credit = q_credit; self_reported.append("credit")
+    if cash is None and q_cash is not None:
+        cash = q_cash; self_reported.append("cash")
+    if covenants is None and q_cov is not None:
+        covenants = q_cov; self_reported.append("existing loans")
+    result = compute_readiness(
         credit=credit,
-        cash=safe(get_cash_position, data_dir),
+        cash=cash,
         forecast=safe(forecast_cash_position, data_dir, 90),
         working_capital=wc,
-        covenants=safe(monitor_debt_covenants, data_dir),
+        covenants=covenants,
     )
+    if self_reported:
+        result["self_reported"] = self_reported
+        result["completeness"] += (" Based partly on self-reported figures (" + ", ".join(self_reported) +
+                                   "); unstated late payments, negative marks and liens are assumed to be none. "
+                                   "A lender will verify with credit reports and bank statements.")
+    return result

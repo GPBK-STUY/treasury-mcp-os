@@ -55,6 +55,7 @@ Python 3.11+. No API keys or secrets are required; everything runs on local CSV 
 | `TREASURY_DATA_DIR` | `./sample_data` | Folder of CSVs the tools read |
 | `MCP_TRANSPORT` | `stdio` | `stdio`, `sse`, or `streamable-http` |
 | `HOST` / `PORT` | `0.0.0.0` / `8000` | Bind address when using an HTTP transport |
+| `TREASURYOS_HOSTED` | unset | `1` on a public server: refuses `data_dir`, accepts only data sent in the request (set by the `Dockerfile`) |
 
 ## MCP tools
 
@@ -68,7 +69,7 @@ With neither, tools analyze the bundled demo company. Every result includes a `d
 | Tool | Inputs | Purpose |
 |---|---|---|
 | `get_data_format` | — | Columns, allowed values and an example row for each data file |
-| `score_loan_readiness` | any data files; optional balance-sheet figures | 0-100 loan readiness score, helping/hurting by area, top fixes, loan types that fit, documents to bring |
+| `score_loan_readiness` | self-reported figures (fico_score, years_in_business, cash_on_hand, …) and/or data files; optional balance-sheet figures | 0-100 loan readiness score, helping/hurting by area, top fixes, loan types that fit, documents to bring |
 | `get_cash_position` | — | Balances by currency and account type |
 | `scan_idle_balances` | `operating_reserve_pct=0.20`, `target_yield_bps=450` | Idle cash that could earn more |
 | `forecast_cash_position` | `horizon_days=90` (7–365) | Cash forecast from transaction history |
@@ -105,6 +106,8 @@ portfolio_data/    Multi-client demo CSVs
 setup.sh           Installs the server into Claude Desktop
 treasury_mcp_os/   Package shim; the wheel bundles server.py, models.py, tools/, sample_data/ inside it
 server.json        MCP Registry metadata
+Dockerfile         Hosted HTTP server (see HOSTING.md)
+docs/              Public website (GitHub Pages): guides for business owners, privacy policy
 ```
 
 ## Releasing
@@ -115,6 +118,7 @@ builds, smoke-tests, publishes to PyPI (trusted publishing) and to the MCP Regis
 ## Conventions for agents making changes
 
 - Keep tools in `tools/` **pure and idempotent**: inputs in, dict out, no writes, no network.
+- Every MCP tool is registered with `@mcp.tool(**_ro("Title"))` (title + read-only annotations); directories require these.
 - New tool → add module in `tools/`, wrap it with `@mcp.tool()` in `server.py` (use the `_source` helper so it accepts `data`/`data_dir`) with a clear docstring
   (the docstring is what MCP clients show to models), and add a row to the table above.
 - Money: format as `$1,250,000.00`; convert bps to % for display (450 bps = 4.50%).

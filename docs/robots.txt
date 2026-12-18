@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://gpbk-stuy.github.io/treasury-mcp-os/sitemap.xml

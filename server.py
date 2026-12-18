@@ -10,10 +10,13 @@ from typing import Annotated, Optional, Union
 import pandas as pd
 from pydantic import Field
 from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
 
 _DIR = Path(__file__).resolve().parent
 DATA_DIR = os.environ.get("TREASURY_DATA_DIR", str(_DIR / "sample_data"))
 DEMO_MODE = "TREASURY_DATA_DIR" not in os.environ
+# Hosted mode (public HTTP server): only data sent in the request is accepted; local folders are off.
+HOSTED = os.environ.get("TREASURYOS_HOSTED") == "1"
 if str(_DIR) not in sys.path:
     sys.path.insert(0, str(_DIR))
 
@@ -165,6 +168,9 @@ def _source(data, data_dir, needs: list[str], needs_any: Optional[list[str]] = N
             for name, df in clean.items():
                 df.to_csv(os.path.join(tmp, f"{name}.csv"), index=False)
             yield tmp, "provided"
+    elif data_dir and HOSTED:
+        raise ValueError("data_dir isn't available on the hosted server. Pass the business's data in `data` "
+                         "or its figures as arguments instead.")
     elif data_dir:
         folder = os.path.expanduser(data_dir)
         if not os.path.isdir(folder):
@@ -180,14 +186,16 @@ def _tag(result: dict, label: str) -> dict:
     return out
 
 
-INSTRUCTIONS = """TreasuryOS: answers small-business money questions the way a banker would.
+INSTRUCTIONS = """TreasuryOS: small-business loan readiness and cash-flow analysis using common bank lending criteria.
 Use it for: loan readiness (SBA, term loans, lines of credit), cash flow and runway, credit reports,
 loan covenant compliance, idle cash, paying bills early, and foreign-currency risk.
-For "am I ready for a loan?" call score_loan_readiness first: it returns a 0-100 score, what is
+For "am I ready for a loan?" or "how do I get a business loan?" call score_loan_readiness first.
+It works from a few numbers the owner can tell you (credit score, card usage, years in business,
+cash on hand); ask for those rather than requiring documents. It returns a 0-100 score, what is
 helping and hurting, the top fixes, loan types that fit, and what to bring to the bank.
 If its `completeness` field says inputs are missing, say so: a low score may mean missing
 information rather than a weak business. Ask for the missing items before drawing conclusions.
-Act as a junior relationship manager: outputs are advisory, never lending decisions.
+Results are advisory estimates, not lending decisions; each lender sets its own standards.
 
 Data: with no data passed, tools analyze a bundled DEMO company (Apex Manufacturing).
 To analyze a real business (for example, from statements, a balance sheet or a credit report
@@ -206,7 +214,13 @@ show basis points as percentages (450 bps = 4.50%). Credit data is point-in-time
 mcp = FastMCP("TreasuryOS", instructions=INSTRUCTIONS)
 
 
-@mcp.tool()
+# Every tool only reads what it is given and calculates; nothing is written, sent or stored.
+def _ro(title: str) -> dict:
+    return {"title": title, "annotations": ToolAnnotations(title=title, readOnlyHint=True, destructiveHint=False,
+                                                           idempotentHint=True, openWorldHint=False)}
+
+
+@mcp.tool(**_ro("Data format guide"))
 def get_data_format() -> dict:
     """Start here to analyze a real business instead of the demo. Shows how to pass its bank
     accounts, transactions, bills, loan covenants and credit reports to the other tools: required columns,
@@ -227,28 +241,55 @@ def get_data_format() -> dict:
     }
 
 
-@mcp.tool()
-def score_loan_readiness(current_assets: float = 0.0, current_liabilities: float = 0.0,
-                         annual_revenue: float = 0.0, accounts_receivable: float = 0.0,
-                         accounts_payable: float = 0.0, annual_cogs: float = 0.0,
-                         data: ClientData = None, data_dir: DataDir = None) -> dict:
+@mcp.tool(**_ro("Loan readiness score"))
+def score_loan_readiness(
+    fico_score: Annotated[Optional[int], Field(description="Owner's personal credit score, if known (e.g. 700)")] = None,
+    credit_card_utilization_pct: Annotated[Optional[float], Field(description="Share of credit card limits in use, % (e.g. 35)")] = None,
+    late_payments_last_2_years: Annotated[Optional[int], Field(description="Number of late payments on the owner's credit in the last 2 years")] = None,
+    recent_credit_inquiries: Annotated[Optional[int], Field(description="Credit applications in the last 6 months")] = None,
+    years_in_business: Annotated[Optional[float], Field(description="How long the business has operated, in years")] = None,
+    paydex_score: Annotated[Optional[int], Field(description="Business Paydex score (D&B), if known")] = None,
+    days_late_paying_vendors: Annotated[Optional[float], Field(description="Average days past due on supplier bills, if known")] = None,
+    tax_liens_or_judgments: Annotated[Optional[int], Field(description="Number of tax liens or legal judgments against the business")] = None,
+    cash_on_hand: Annotated[Optional[float], Field(description="Total business cash across bank accounts, USD")] = None,
+    number_of_bank_accounts: Annotated[Optional[int], Field(description="How many business bank accounts")] = None,
+    existing_loan_status: Annotated[Optional[str], Field(description="Existing business loans: 'none', 'current' (all terms met), 'near_limit' (close to a covenant limit) or 'in_breach'")] = None,
+    current_assets: float = 0.0, current_liabilities: float = 0.0,
+    annual_revenue: float = 0.0, accounts_receivable: float = 0.0,
+    accounts_payable: float = 0.0, annual_cogs: float = 0.0,
+    data: ClientData = None, data_dir: DataDir = None) -> dict:
     """Am I ready for a business loan? Scores loan readiness 0-100 the way a bank would, across six
     areas: owner credit, business credit, cash, working capital, existing debt and documentation.
     Returns the score and rating, what's helping and hurting in each area, the top fixes in priority
     order, loan types that fit (line of credit, SBA 7(a), SBA microloan, equipment, invoice, term loan)
     with typical rates, and the documents to bring to the bank.
     Use for: "am I ready for a loan", "will the bank approve me", "can I get an SBA loan", "what should
-    I fix before applying". Give whatever data you have (accounts, transactions, covenants,
-    personal_credit, business_credit); anything missing lowers the score and is listed in missing_inputs.
-    Optional balance-sheet figures in USD (current_assets, current_liabilities, annual_revenue,
-    accounts_receivable, accounts_payable, annual_cogs) add the working-capital check; current_assets and
-    current_liabilities are both needed for it."""
+    I fix before applying", "how do I get a business loan".
+    Works from what the owner tells you in conversation: pass fico_score, credit_card_utilization_pct,
+    years_in_business, cash_on_hand, existing_loan_status and any other figures they mention. Ask for
+    the first four if missing; they matter most. For a fuller score, also pass documents in `data`
+    (accounts, transactions, covenants, personal_credit, business_credit; see get_data_format) and
+    balance-sheet figures in USD (current_assets and current_liabilities are both needed for the
+    working-capital check). Self-reported figures are flagged in the result."""
+    quick = {k: v for k, v in dict(
+        fico_score=fico_score, credit_card_utilization_pct=credit_card_utilization_pct,
+        late_payments_last_2_years=late_payments_last_2_years, recent_credit_inquiries=recent_credit_inquiries,
+        years_in_business=years_in_business, paydex_score=paydex_score,
+        days_late_paying_vendors=days_late_paying_vendors, tax_liens_or_judgments=tax_liens_or_judgments,
+        cash_on_hand=cash_on_hand, number_of_bank_accounts=number_of_bank_accounts,
+        existing_loan_status=existing_loan_status).items() if v is not None}
+    if existing_loan_status is not None and existing_loan_status not in ("none", "current", "near_limit", "in_breach"):
+        raise ValueError("existing_loan_status must be one of: none, current, near_limit, in_breach.")
+    wc = (current_assets, current_liabilities, annual_revenue, accounts_receivable, accounts_payable, annual_cogs)
+    if (quick or current_assets > 0) and not data and not data_dir:
+        # The owner's own figures only: never mix in the bundled demo company.
+        with tempfile.TemporaryDirectory(prefix="treasuryos-") as empty:
+            return _tag(_score_loan_readiness(empty, *wc, **quick), "provided (self-reported)")
     with _source(data, data_dir, []) as (d, label):
-        return _tag(_score_loan_readiness(d, current_assets, current_liabilities, annual_revenue,
-                                          accounts_receivable, accounts_payable, annual_cogs), label)
+        return _tag(_score_loan_readiness(d, *wc, **quick), label)
 
 
-@mcp.tool()
+@mcp.tool(**_ro("Cash position"))
 def get_cash_position(data: ClientData = None, data_dir: DataDir = None) -> dict:
     """How much cash does this business have? Totals bank balances across all accounts, by
     currency and account type (checking, savings, money market, CDs).
@@ -257,7 +298,7 @@ def get_cash_position(data: ClientData = None, data_dir: DataDir = None) -> dict
         return _tag(_get_cash_position(data_dir=d), label)
 
 
-@mcp.tool()
+@mcp.tool(**_ro("Idle cash finder"))
 def scan_idle_balances(operating_reserve_pct: float = 0.20,
                        target_yield_bps: int = 450,
                        data: ClientData = None, data_dir: DataDir = None) -> dict:
@@ -269,7 +310,7 @@ def scan_idle_balances(operating_reserve_pct: float = 0.20,
         return _tag(_scan_idle_balances(d, operating_reserve_pct, target_yield_bps), label)
 
 
-@mcp.tool()
+@mcp.tool(**_ro("Cash flow forecast"))
 def forecast_cash_position(horizon_days: int = 90,
                            data: ClientData = None, data_dir: DataDir = None) -> dict:
     """Will this business run short of cash? Projects the bank balance 7-365 days ahead
@@ -280,7 +321,7 @@ def forecast_cash_position(horizon_days: int = 90,
         return _tag(_forecast_cash_position(d, min(max(horizon_days, 7), 365)), label)
 
 
-@mcp.tool()
+@mcp.tool(**_ro("Working capital check"))
 def analyze_working_capital(current_assets: float, current_liabilities: float,
                             annual_revenue: float, accounts_receivable: float,
                             accounts_payable: float, annual_cogs: float) -> dict:
@@ -294,7 +335,7 @@ def analyze_working_capital(current_assets: float, current_liabilities: float,
                                     accounts_payable, annual_cogs)
 
 
-@mcp.tool()
+@mcp.tool(**_ro("Early-payment discount finder"))
 def optimize_payment_timing(available_cash: float = 0.0,
                             data: ClientData = None, data_dir: DataDir = None) -> dict:
     """Should this business pay any bills early? Finds supplier early-payment discounts
@@ -305,7 +346,7 @@ def optimize_payment_timing(available_cash: float = 0.0,
         return _tag(_optimize_payment_timing(d, available_cash), label)
 
 
-@mcp.tool()
+@mcp.tool(**_ro("Currency risk check"))
 def scan_fx_exposure(data: ClientData = None, data_dir: DataDir = None) -> dict:
     """Is this business exposed to currency swings? Finds unpaid bills owed in foreign
     currencies (EUR, GBP, etc.), estimates the value at risk and suggests hedging.
@@ -314,7 +355,7 @@ def scan_fx_exposure(data: ClientData = None, data_dir: DataDir = None) -> dict:
         return _tag(_scan_fx_exposure(d), label)
 
 
-@mcp.tool()
+@mcp.tool(**_ro("Loan covenant check"))
 def monitor_debt_covenants(data: ClientData = None, data_dir: DataDir = None) -> dict:
     """Is this business at risk of breaking its loan terms? Checks loan covenants
     (debt service coverage, leverage, current ratio, etc.) against current values and flags breaches and
@@ -324,7 +365,7 @@ def monitor_debt_covenants(data: ClientData = None, data_dir: DataDir = None) ->
         return _tag(_monitor_debt_covenants(d), label)
 
 
-@mcp.tool()
+@mcp.tool(**_ro("Credit report summary"))
 def parse_credit_report(data: ClientData = None, data_dir: DataDir = None) -> dict:
     """What do the credit reports say? Summarizes owner (FICO) and business (Paydex) credit:
     scores, card utilization, late payments, collections, liens and bankruptcies.
@@ -334,7 +375,7 @@ def parse_credit_report(data: ClientData = None, data_dir: DataDir = None) -> di
         return _tag(_parse_credit_report(data_dir=d), label)
 
 
-@mcp.tool()
+@mcp.tool(**_ro("Credit and lending capacity assessment"))
 def assess_credit_position(annual_gross_income: float = 0.0,
                            data: ClientData = None, data_dir: DataDir = None) -> dict:
     """Can this business get a loan, and how much? Combines owner and business credit
@@ -347,11 +388,29 @@ def assess_credit_position(annual_gross_income: float = 0.0,
         return _tag(_assess_credit_position(data_dir=d, annual_gross_income=annual_gross_income), label)
 
 
+SITE_URL = "https://gpbk-stuy.github.io/treasury-mcp-os/"
+
+try:  # health check and a friendly landing response for the hosted server
+    from starlette.responses import PlainTextResponse, RedirectResponse
+
+    @mcp.custom_route("/health", methods=["GET"])
+    async def _health(request):
+        return PlainTextResponse("ok")
+
+    @mcp.custom_route("/", methods=["GET"])
+    async def _home(request):
+        return RedirectResponse(SITE_URL)
+except Exception:  # older SDKs without custom routes
+    pass
+
+
 def main():
     transport = os.environ.get("MCP_TRANSPORT", "stdio")
     if transport != "stdio":
         mcp.settings.host = os.environ.get("HOST", "0.0.0.0")
         mcp.settings.port = int(os.environ.get("PORT", "8000"))
+        # Stateless: each request stands alone, so the server scales across instances and keeps no session data.
+        mcp.settings.stateless_http = True
     mcp.run(transport=transport)
 
 

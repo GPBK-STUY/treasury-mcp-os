@@ -44,6 +44,10 @@ Out of the box it analyzes a bundled demo company. To analyze a real business, a
 
 Claude Code and VS Code pick up the server automatically from `.mcp.json` and `.vscode/mcp.json` when you open the repo.
 
+`score_loan_readiness` works straight from a conversation: pass the figures an owner mentions (`fico_score`, `credit_card_utilization_pct`, `years_in_business`, `cash_on_hand`, `existing_loan_status`, …) and it scores them, flagged as self-reported. To host it for Claude, ChatGPT and Gemini custom connectors, see [HOSTING.md](HOSTING.md); directory listing steps are in [SUBMISSION.md](SUBMISSION.md).
+
+**Guides for business owners:** [gpbk-stuy.github.io/treasury-mcp-os](https://gpbk-stuy.github.io/treasury-mcp-os/)
+
 ---
 
 ## For Business Owners

@@ -1,0 +1,18 @@
+# TreasuryOS: free small business loan readiness check
+
+> Free tool and guides that help small business owners see how a bank will judge a loan application. Scores readiness 0-100 across owner credit, business credit, cash, working capital, existing debt and documents; lists the top fixes; matches loan types (line of credit, SBA 7(a), SBA microloan, equipment, invoice, term loan). Written by a small-business banker. Not affiliated with any lender or the SBA.
+
+## Use it
+- [Free web app](https://treasury-mcp-os-hrxsrpycxbotvmejybhmvy.streamlit.app/): upload statements or credit reports, get a score
+- MCP server for AI assistants: `uvx treasury-mcp-os` (tool `score_loan_readiness` accepts self-reported figures like credit score, years in business and cash on hand)
+
+## Guides
+- [What banks look at](https://gpbk-stuy.github.io/treasury-mcp-os/guides/what-banks-look-at.html)
+- [SBA credit scores](https://gpbk-stuy.github.io/treasury-mcp-os/guides/sba-loan-credit-score.html)
+- [Documents](https://gpbk-stuy.github.io/treasury-mcp-os/guides/business-loan-documents.html)
+- [Loan types](https://gpbk-stuy.github.io/treasury-mcp-os/guides/which-business-loan.html)
+- [Why loans get denied](https://gpbk-stuy.github.io/treasury-mcp-os/guides/why-business-loans-get-denied.html)
+
+## Other
+- [Privacy policy](https://gpbk-stuy.github.io/treasury-mcp-os/privacy.html)
+- [Source code](https://github.com/GPBK-STUY/treasury-mcp-os)

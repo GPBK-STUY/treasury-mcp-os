@@ -12,6 +12,9 @@
 - Which supplier bills are worth paying early for the discount?
 - How exposed are we to currency swings on foreign-currency bills?
 
+## For business owners
+- [Free guides: what banks look at, SBA credit scores, documents, loan types](https://gpbk-stuy.github.io/treasury-mcp-os/)
+
 ## Docs
 - [AGENTS.md](https://github.com/GPBK-STUY/treasury-mcp-os/blob/main/AGENTS.md): setup, tool reference, data format, conventions
 - [CLAUDE.md](https://github.com/GPBK-STUY/treasury-mcp-os/blob/main/CLAUDE.md): tool-chaining patterns and lending guardrails

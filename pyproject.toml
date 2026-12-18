@@ -1,6 +1,6 @@
 [project]
 name = "treasury-mcp-os"
-version = "0.3.1"
+version = "0.4.0"
 description = "MCP server for small-business loan readiness, cash-flow forecasting, credit reports and loan covenants. Free, no API key."
 readme = "README.md"
 license = "MIT"
@@ -38,7 +38,8 @@ apps = [
 treasury-mcp-os = "treasury_mcp_os.server:main"
 
 [project.urls]
-Homepage = "https://github.com/GPBK-STUY/treasury-mcp-os"
+Homepage = "https://gpbk-stuy.github.io/treasury-mcp-os/"
+Documentation = "https://gpbk-stuy.github.io/treasury-mcp-os/"
 Repository = "https://github.com/GPBK-STUY/treasury-mcp-os"
 "Live demo" = "https://treasury-mcp-os-hrxsrpycxbotvmejybhmvy.streamlit.app/"
 
